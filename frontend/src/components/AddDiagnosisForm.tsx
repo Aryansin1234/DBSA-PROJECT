@@ -7,7 +7,9 @@
  *  - Severity picker with colour-coded pills and descriptive sub-labels
  *  - Notes textarea with character count
  *  - Keyboard-friendly: search opens on focus, Escape closes
+ *  - Dropdown rendered via React portal so it always escapes Modal overflow clipping
  */
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,6 +20,7 @@ import { api } from "../lib/api";
 import { useToast } from "./Toast";
 import Modal from "./Modal";
 import { cn } from "../lib/cn";
+import { useFloatingMenu } from "../hooks/useFloatingMenu";
 
 interface Props {
   open: boolean;
@@ -71,52 +74,50 @@ const SEVERITIES: {
 const MAX_NOTES = 500;
 
 export default function AddDiagnosisForm({ open, onClose, appointmentId, patientId }: Props) {
-  const [query,    setQuery]    = useState("");
-  const [results,  setResults]  = useState<ICD10Option[]>([]);
+  const [query,     setQuery]     = useState("");
+  const [results,   setResults]   = useState<ICD10Option[]>([]);
   const [searching, setSearching] = useState(false);
-  const [showDrop, setShowDrop] = useState(false);
-  const [selected, setSelected] = useState<ICD10Option | null>(null);
-  const [severity, setSeverity] = useState("MILD");
-  const [notes,    setNotes]    = useState("");
+  const [selected,  setSelected]  = useState<ICD10Option | null>(null);
+  const [severity,  setSeverity]  = useState("MILD");
+  const [notes,     setNotes]     = useState("");
   const inputRef   = useRef<HTMLInputElement>(null);
-  const dropRef    = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const timerRef   = useRef<ReturnType<typeof setTimeout>>();
   const { toast }  = useToast();
   const qc         = useQueryClient();
+  const menu       = useFloatingMenu(triggerRef);
 
   // Debounced ICD-10 search
   useEffect(() => {
     clearTimeout(timerRef.current);
-    if (query.length < 2) { setResults([]); setShowDrop(false); return; }
+    if (query.length < 2) { setResults([]); menu.hide(); return; }
     setSearching(true);
     timerRef.current = setTimeout(async () => {
       try {
         const { data } = await api.get("/icd10/search", { params: { q: query } });
         setResults(data);
-        setShowDrop(true);
+        menu.show();
       } catch { /* ignore */ }
       finally { setSearching(false); }
     }, 300);
     return () => clearTimeout(timerRef.current);
   }, [query]);
 
-  // Close dropdown on outside click
+  // Close portal dropdown on outside click
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (dropRef.current && !dropRef.current.contains(e.target as Node) &&
-          inputRef.current !== e.target) {
-        setShowDrop(false);
-      }
+    if (!menu.open) return;
+    const h = (e: MouseEvent) => {
+      if (!triggerRef.current?.contains(e.target as Node)) menu.hide();
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [menu.open]);
 
   // Reset on close
   useEffect(() => {
     if (!open) {
       setQuery(""); setResults([]); setSelected(null);
-      setSeverity("MILD"); setNotes(""); setShowDrop(false);
+      setSeverity("MILD"); setNotes(""); menu.hide();
     }
   }, [open]);
 
@@ -124,7 +125,7 @@ export default function AddDiagnosisForm({ open, onClose, appointmentId, patient
     setSelected(opt);
     setQuery("");
     setResults([]);
-    setShowDrop(false);
+    menu.hide();
   };
 
   const clear = () => {
@@ -194,8 +195,8 @@ export default function AddDiagnosisForm({ open, onClose, appointmentId, patient
               </button>
             </div>
           ) : (
-            /* Search input + dropdown */
-            <div className="relative">
+            /* Search input — trigger ref for portal positioning */
+            <div ref={triggerRef}>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 {searching && (
@@ -209,38 +210,10 @@ export default function AddDiagnosisForm({ open, onClose, appointmentId, patient
                   value={query}
                   autoComplete="off"
                   onChange={(e) => setQuery(e.target.value)}
-                  onFocus={() => results.length > 0 && setShowDrop(true)}
-                  onKeyDown={(e) => e.key === "Escape" && setShowDrop(false)}
+                  onFocus={() => results.length > 0 && menu.show()}
+                  onKeyDown={(e) => e.key === "Escape" && menu.hide()}
                 />
               </div>
-
-              {showDrop && results.length > 0 && (
-                <div
-                  ref={dropRef}
-                  className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl"
-                >
-                  {results.map((r) => (
-                    <button
-                      key={r.icd10_code}
-                      type="button"
-                      onClick={() => pick(r)}
-                      className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
-                    >
-                      <span className="mt-0.5 shrink-0 rounded-md bg-navy-50 px-2 py-0.5 font-mono text-[11px] font-bold text-navy">
-                        {r.icd10_code}
-                      </span>
-                      <span className="text-sm text-slate-700 leading-snug">{r.description}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {showDrop && results.length === 0 && query.length >= 2 && !searching && (
-                <div className="absolute z-50 mt-1 w-full rounded-xl border border-slate-200 bg-white px-4 py-6 text-center shadow-xl">
-                  <p className="text-sm text-slate-400">No ICD-10 codes match "<strong>{query}</strong>"</p>
-                  <p className="mt-1 text-xs text-slate-300">Try a different keyword or the exact code</p>
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -323,6 +296,45 @@ export default function AddDiagnosisForm({ open, onClose, appointmentId, patient
           </button>
         </div>
       </form>
+
+      {/* ── Portal dropdown ───────────────────────────────────────────── */}
+      {menu.open && menu.coords && !selected && createPortal(
+        <>
+          <div className="fixed inset-0 z-[200]" onClick={menu.hide} />
+          <div
+            className="fixed z-[201] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5"
+            style={{
+              top:       menu.coords.top,
+              bottom:    menu.coords.bottom,
+              left:      menu.coords.left,
+              width:     menu.coords.width,
+              maxHeight: menu.coords.maxH,
+            }}
+          >
+            {results.length === 0 && query.length >= 2 && !searching ? (
+              <div className="px-4 py-6 text-center">
+                <p className="text-sm text-slate-400">No ICD-10 codes match "<strong>{query}</strong>"</p>
+                <p className="mt-1 text-xs text-slate-300">Try a different keyword or the exact code</p>
+              </div>
+            ) : (
+              results.map((r) => (
+                <button
+                  key={r.icd10_code}
+                  type="button"
+                  onClick={() => pick(r)}
+                  className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                >
+                  <span className="mt-0.5 shrink-0 rounded-md bg-navy-50 px-2 py-0.5 font-mono text-[11px] font-bold text-navy">
+                    {r.icd10_code}
+                  </span>
+                  <span className="text-sm text-slate-700 leading-snug">{r.description}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </>,
+        document.body,
+      )}
     </Modal>
   );
 }

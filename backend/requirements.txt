@@ -12,3 +12,6 @@ faker==28.4.1
 redis==5.0.8
 email-validator==2.2.0
 pytest==8.3.3
+pydicom==2.4.4
+Pillow==10.3.0
+numpy==1.26.4

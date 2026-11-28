@@ -2,6 +2,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -135,6 +136,40 @@ def get_patient(
     return _to_out(patient)
 
 
+class PatientUpdate(BaseModel):
+    first_name:        str | None = None
+    last_name:         str | None = None
+    phone:             str | None = None
+    address:           str | None = None
+    emergency_contact: str | None = None
+    blood_group:       str | None = None
+    insurance_number:  str | None = None
+
+
+@router.put("/{patient_id}")
+def update_patient(
+    patient_id: str,
+    body: PatientUpdate,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+):
+    from app.models import BloodGroup
+    patient = db.scalar(select(Patient).where(Patient.patient_id == uuid.UUID(patient_id)))
+    if not patient:
+        raise HTTPException(404, "Patient not found")
+    person = db.scalar(select(Person).where(Person.person_id == uuid.UUID(patient_id)))
+    if body.first_name:    person.first_name = body.first_name
+    if body.last_name:     person.last_name  = body.last_name
+    if body.phone:         person.phone      = body.phone
+    if body.emergency_contact is not None: patient.emergency_contact = body.emergency_contact
+    if body.insurance_number  is not None: patient.insurance_number  = body.insurance_number
+    if body.blood_group:
+        patient.blood_group = BloodGroup(body.blood_group)
+    db.commit()
+    db.refresh(patient)
+    return {"updated": True, "patient_id": patient_id}
+
+
 @router.get("/{patient_id}/detail", response_model=PatientDetailOut)
 def get_patient_detail(
     patient_id: uuid.UUID,
@@ -261,6 +296,7 @@ def get_patient_detail(
             ]
 
     return PatientDetailOut(
+
         patient=_to_out(patient),
         email=p.email,
         insurance_number=patient.insurance_number,

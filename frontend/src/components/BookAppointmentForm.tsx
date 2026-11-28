@@ -7,6 +7,7 @@ import { useToast } from "./Toast";
 import { useAuthStore } from "../store/auth";
 import Modal from "./Modal";
 import SearchSelect from "./SearchSelect";
+import DateTimePicker from "./ui/DateTimePicker";
 
 interface Props {
   open: boolean;
@@ -151,10 +152,11 @@ export default function BookAppointmentForm({ open, onClose, presetPatientId }: 
 
         <div className="grid grid-cols-2 gap-4">
           <Field label="Start" required>
-            <input type="datetime-local" className="input" required value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateTimePicker value={start} onChange={setStart} placeholder="Pick start…" required />
           </Field>
           <Field label="End" required>
-            <input type="datetime-local" className="input" required value={end} onChange={(e) => setEnd(e.target.value)} />
+            <DateTimePicker value={end} onChange={setEnd} placeholder="Pick end…"
+              min={start || undefined} required />
           </Field>
         </div>
 

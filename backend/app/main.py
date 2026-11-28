@@ -7,11 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.routers import (
+    ai_summary,
     analytics,
     appointments,
     audit,
     auth,
     diagnoses,
+    imaging,
     insights,
     lab,
     patients,
@@ -19,6 +21,7 @@ from app.routers import (
     professionals,
     records,
     simulator as simulator_router,
+    vitals,
 )
 from app.services.simulator import simulator
 
@@ -62,7 +65,9 @@ app.add_middleware(
 )
 
 prefix = settings.api_v1_prefix
-for r in (auth, patients, professionals, appointments, diagnoses, prescriptions, lab, analytics, audit, records, insights, simulator_router):
+for r in (auth, patients, professionals, appointments, diagnoses, prescriptions,
+          lab, analytics, audit, records, insights, vitals, imaging, ai_summary,
+          simulator_router):
     app.include_router(r.router, prefix=prefix)
 
 

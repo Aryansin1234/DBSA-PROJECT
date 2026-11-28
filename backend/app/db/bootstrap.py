@@ -69,6 +69,8 @@ def apply_database_layer() -> None:
         _run_sql_file(conn, SQL_DIR / "02_views.sql")
         # 4) indexes
         _run_sql_file(conn, SQL_DIR / "03_indexes.sql")
+        # 5) schema migrations (idempotent column additions)
+        _run_sql_file(conn, SQL_DIR / "05_migrations.sql")
 
     # 5) DB roles + grants — separate transaction; ignore if insufficient privs
     try:

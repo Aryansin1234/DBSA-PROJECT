@@ -10,6 +10,7 @@ import {
   FlaskConical,
   ClipboardList,
   TestTube2,
+  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 
@@ -109,6 +110,13 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["ADMIN"],
   },
   { to: "/audit",     label: "Audit Log",    icon: ScrollText, roles: ["ADMIN"] },
+  { to: "/staff",     label: "Staff",        icon: Users,      roles: ["ADMIN"] },
+  {
+    to: "/forecasting",
+    label: "Forecasting",
+    icon: TrendingUp,
+    roles: ["ADMIN", "DOCTOR"],
+  },
 ];
 
 export function navForRole(role?: string | null): NavItem[] {

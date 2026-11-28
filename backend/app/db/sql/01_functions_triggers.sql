@@ -115,3 +115,112 @@ $$ LANGUAGE plpgsql;
 -- this trigger is intentionally NOT attached by default (would double-count).
 -- It is provided to demonstrate the pattern and can be enabled if the app
 -- stops doing it. See bootstrap.py.
+
+-- ---------------------------------------------------------------------
+-- STORED PROCEDURE: sp_complete_encounter(appointment_id, soap, icd10,
+--                   severity, med_id, dosage, freq, days)
+--
+-- Atomically finalises a clinical encounter:
+--   1. Locks the appointment row (FOR UPDATE).
+--   2. Validates it is IN_PROGRESS.
+--   3. Upserts the SOAP clinical record (increments version).
+--   4. Optionally inserts a diagnosis (icd10_code may be NULL to skip).
+--   5. Optionally creates a prescription + item with stock decrement
+--      (p_medicine_id may be NULL to skip).
+--   6. Sets appointment status → COMPLETED.
+--
+-- All six steps share one transaction; any failure rolls everything back.
+-- Called from the backend via CALL sp_complete_encounter(...).
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE sp_complete_encounter(
+    p_appointment_id  UUID,
+    p_subjective      TEXT    DEFAULT NULL,
+    p_objective       TEXT    DEFAULT NULL,
+    p_assessment      TEXT    DEFAULT NULL,
+    p_plan            TEXT    DEFAULT NULL,
+    p_icd10_code      VARCHAR DEFAULT NULL,
+    p_severity        VARCHAR DEFAULT 'MILD',
+    p_dx_notes        TEXT    DEFAULT NULL,
+    p_medicine_id     UUID    DEFAULT NULL,
+    p_dosage          VARCHAR DEFAULT NULL,
+    p_frequency       VARCHAR DEFAULT NULL,
+    p_duration_days   INT     DEFAULT 1
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_appt          appointment%ROWTYPE;
+    v_record_id     UUID;
+    v_rx_id         UUID;
+    v_stock         INT;
+BEGIN
+    -- 1. Lock appointment row
+    SELECT * INTO v_appt
+      FROM appointment
+     WHERE appointment_id = p_appointment_id
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'ENCOUNTER_NOT_FOUND: appointment % does not exist', p_appointment_id;
+    END IF;
+
+    IF v_appt.status <> 'IN_PROGRESS' THEN
+        RAISE EXCEPTION 'ENCOUNTER_STATUS_INVALID: appointment % is %, expected IN_PROGRESS',
+            p_appointment_id, v_appt.status;
+    END IF;
+
+    -- 2. Upsert clinical record (insert or update + increment version)
+    SELECT record_id INTO v_record_id
+      FROM clinical_record
+     WHERE appointment_id = p_appointment_id
+     LIMIT 1;
+
+    IF v_record_id IS NULL THEN
+        INSERT INTO clinical_record(appointment_id, subjective, objective, assessment, plan, version)
+        VALUES (p_appointment_id, p_subjective, p_objective, p_assessment, p_plan, 1);
+    ELSE
+        UPDATE clinical_record
+           SET subjective   = COALESCE(p_subjective,  subjective),
+               objective    = COALESCE(p_objective,   objective),
+               assessment   = COALESCE(p_assessment,  assessment),
+               plan         = COALESCE(p_plan,         plan),
+               version      = version + 1
+         WHERE record_id = v_record_id;
+    END IF;
+
+    -- 3. Optionally insert diagnosis
+    IF p_icd10_code IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM diagnosis_code WHERE icd10_code = p_icd10_code) THEN
+            RAISE EXCEPTION 'ICD10_NOT_FOUND: code % not in catalogue', p_icd10_code;
+        END IF;
+        INSERT INTO diagnosis(appointment_id, icd10_code, severity, notes)
+        VALUES (p_appointment_id, p_icd10_code, p_severity::severity_enum, p_dx_notes);
+    END IF;
+
+    -- 4. Optionally create prescription + single item with stock decrement
+    IF p_medicine_id IS NOT NULL THEN
+        SELECT stock_count INTO v_stock
+          FROM medicine
+         WHERE medicine_id = p_medicine_id
+           FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'MEDICINE_NOT_FOUND: %', p_medicine_id;
+        END IF;
+        IF v_stock <= 0 THEN
+            RAISE EXCEPTION 'OUT_OF_STOCK: medicine % has no stock', p_medicine_id;
+        END IF;
+
+        UPDATE medicine SET stock_count = stock_count - 1 WHERE medicine_id = p_medicine_id;
+
+        INSERT INTO prescription(appointment_id) VALUES (p_appointment_id)
+        RETURNING prescription_id INTO v_rx_id;
+
+        INSERT INTO prescription_item(prescription_id, medicine_id, dosage, frequency, duration_days)
+        VALUES (v_rx_id, p_medicine_id, COALESCE(p_dosage,'as directed'),
+                COALESCE(p_frequency,'once daily'), p_duration_days);
+    END IF;
+
+    -- 5. Mark appointment COMPLETED
+    UPDATE appointment SET status = 'COMPLETED' WHERE appointment_id = p_appointment_id;
+END;
+$$;

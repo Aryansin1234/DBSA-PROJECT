@@ -9,6 +9,8 @@ import AppointmentPage from "./pages/AppointmentPage";
 import InsightsPage from "./pages/InsightsPage";
 import AuditLogPage from "./pages/AuditLogPage";
 import LabQueuePage from "./pages/LabQueuePage";
+import ForecastingPage from "./pages/ForecastingPage";
+import StaffManagementPage from "./pages/StaffManagementPage";
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const token = useAuthStore((s) => s.accessToken);
@@ -71,6 +73,22 @@ export default function App() {
           element={
             <RoleRoute roles={["ADMIN"]}>
               <AuditLogPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="forecasting"
+          element={
+            <RoleRoute roles={["ADMIN", "DOCTOR"]}>
+              <ForecastingPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="staff"
+          element={
+            <RoleRoute roles={["ADMIN"]}>
+              <StaffManagementPage />
             </RoleRoute>
           }
         />

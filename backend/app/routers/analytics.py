@@ -143,3 +143,65 @@ def appointment_stats(db: Session = Depends(get_db), user: CurrentUser = Depends
         "no_show":     rows.get("NO_SHOW", 0),
     }
 
+
+# ---------------------------------------------------------------------------
+# Demand Forecasting — Holt's double exponential smoothing
+# ---------------------------------------------------------------------------
+
+def _holts(data: list[float], alpha: float = 0.4, beta: float = 0.2, periods: int = 14) -> list[float]:
+    """Level + trend forecast; no external dependencies."""
+    if len(data) < 2:
+        return [max(0.0, data[-1] if data else 0.0)] * periods
+    level, trend = data[0], data[1] - data[0]
+    for y in data[1:]:
+        prev = level
+        level = alpha * y + (1 - alpha) * (level + trend)
+        trend = beta * (level - prev) + (1 - beta) * trend
+    return [max(0.0, level + h * trend) for h in range(1, periods + 1)]
+
+
+def _std(data: list[float]) -> float:
+    if len(data) < 2:
+        return 1.0
+    m = sum(data) / len(data)
+    return (sum((x - m) ** 2 for x in data) / (len(data) - 1)) ** 0.5
+
+
+@router.get("/appointments/forecast")
+def appointment_forecast(
+    days: int = 14,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+):
+    """Forecast appointment demand for the next N days."""
+    today = datetime.now(timezone.utc).date()
+
+    history: list[float] = []
+    history_dates = []
+    for i in range(89, -1, -1):
+        d = today - timedelta(days=i)
+        cnt = db.scalar(
+            select(func.count()).select_from(Appointment)
+            .where(func.date(Appointment.start_time) == d)
+        ) or 0
+        history.append(float(cnt))
+        history_dates.append(d)
+
+    forecast = _holts(history, periods=days)
+    sd = _std(history[-14:])
+
+    out = []
+    for day, val in zip(history_dates[-14:], history[-14:]):
+        out.append({"date": str(day), "actual": int(val), "predicted": None,
+                    "lower": None, "upper": None, "type": "actual"})
+    for h in range(days):
+        d = today + timedelta(days=h + 1)
+        p = round(forecast[h], 1)
+        margin = max(1.5, sd * (1 + h * 0.05))
+        out.append({"date": str(d), "actual": None,
+                    "predicted": p,
+                    "lower": max(0.0, round(p - margin, 1)),
+                    "upper": round(p + margin, 1),
+                    "type": "forecast"})
+    return {"forecast_days": days, "data": out}
+

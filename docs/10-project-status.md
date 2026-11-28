@@ -1,7 +1,7 @@
 # 10 · Project Status
 
 > Live checklist — what is built, what is Term 2.
-> *Last updated: 25 September 2026 · v1.4.0*
+> *Last updated: 27 November 2026 · v1.5.0*
 
 ---
 
@@ -28,6 +28,7 @@
 - [x] 97 ICD-10 codes across 12 clinical categories (upsert on restart)
 - [x] 36 lab tests with clinical reference ranges across 8 categories (upsert on restart)
 - [x] 8 medicines in 5 categories with stock management
+- [x] **`sp_complete_encounter` stored procedure** — atomically finalises encounter (SOAP + diagnosis + prescription + stock + status=COMPLETED in one transaction)
 
 ### Backend API (FastAPI + SQLAlchemy 2.0)
 - [x] JWT auth: login (OAuth2 password flow), refresh, /me
@@ -47,6 +48,7 @@
 - [x] `POST /lab/orders` — Doctor/Admin
 - [x] `PUT /lab/results/{id}` — Lab Technician/Admin, auto-flag, duplicate-result guard
 - [x] `POST /records` + `GET /records/{appointment_id}` — SOAP with optimistic locking
+- [x] **`POST /records/complete`** — calls `sp_complete_encounter` stored procedure (atomic encounter finalisation)
 - [x] `/analytics/kpis`, `weekly-trend`, `status-breakdown`, `diagnoses/top`, `appointments/stats` — all role-scoped
 - [x] `/insights/*` — Window, CTE, Recursive CTE, LATERAL, EXPLAIN ANALYZE (Admin only)
 - [x] `GET /audit` — Admin only, trigger-populated
@@ -83,6 +85,15 @@
 - [x] `SIMULATOR_AUTOSTART=false` — blank platform on restart
 - [x] `docker compose down -v` procedure documented for full reset
 
+### Testing
+- [x] `tests/test_domain.py` — domain unit tests (no DB, `calculate_age`, `flag_lab_result`)
+- [x] `tests/test_db_constraints.py` — DB integration tests (auto-skipped without PostgreSQL):
+  - Audit trigger: INSERT/DELETE writes `audit_log` rows
+  - Appointment conflict trigger: overlapping SCHEDULED appointment raises `APPOINTMENT_CONFLICT`
+  - `chk_stock` constraint: stock_count < 0 rejected
+  - `chk_duration` constraint: duration_days ≤ 0 rejected
+  - `sp_complete_encounter`: happy-path + invalid-status guard
+
 ---
 
 ## 🔲 Term 2 — Planned
@@ -112,7 +123,7 @@
 - [ ] `GET /alerts/active` — unacknowledged critical results
 - [ ] Alert banner on Doctor dashboard
 
-### Other
+### Other (Term 2)
 - [ ] pgcrypto column encryption (insurance_number)
 - [ ] Alembic migrations (replacing `create_all`)
 - [ ] Full-text search on SOAP notes (tsvector + GIN)

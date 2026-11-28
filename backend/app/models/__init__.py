@@ -114,6 +114,8 @@ class Patient(Base, TimestampMixin):
     insurance_number: Mapped[str | None] = mapped_column(String(60))
 
     person: Mapped[Person] = relationship("Person")
+    vital_signs: Mapped[list["VitalSign"]] = relationship("VitalSign", cascade="all, delete-orphan", foreign_keys="VitalSign.patient_id")
+    dicom_studies: Mapped[list["DicomStudy"]] = relationship("DicomStudy", cascade="all, delete-orphan", foreign_keys="DicomStudy.patient_id")
 
 
 class HealthcareProfessional(Base, TimestampMixin):
@@ -325,3 +327,66 @@ class AuditLog(Base):
     old_data: Mapped[dict | None] = mapped_column(JSONB)
     new_data: Mapped[dict | None] = mapped_column(JSONB)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------- vital signs
+class VitalSign(Base, TimestampMixin):
+    """Time-series vital signs readings per patient."""
+
+    __tablename__ = "vital_sign"
+
+    vital_id: Mapped[uuid.UUID] = _uuid_pk()
+    patient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("patient.patient_id", ondelete="CASCADE"), index=True
+    )
+    recorded_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("healthcare_professional.professional_id", ondelete="RESTRICT")
+    )
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+    heart_rate: Mapped[float | None] = mapped_column(Numeric(5, 1))        # bpm
+    systolic_bp: Mapped[float | None] = mapped_column(Numeric(5, 1))       # mmHg
+    diastolic_bp: Mapped[float | None] = mapped_column(Numeric(5, 1))      # mmHg
+    temperature: Mapped[float | None] = mapped_column(Numeric(4, 1))       # °C
+    spo2: Mapped[float | None] = mapped_column(Numeric(4, 1))              # %
+    respiratory_rate: Mapped[float | None] = mapped_column(Numeric(4, 1))  # breaths/min
+    weight_kg: Mapped[float | None] = mapped_column(Numeric(5, 1))         # kg
+    height_cm: Mapped[float | None] = mapped_column(Numeric(5, 1))         # cm
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+
+# -------------------------------------------------------------- DICOM imaging
+class DicomStudy(Base, TimestampMixin):
+    """Medical imaging study (DICOM or conventional image)."""
+
+    __tablename__ = "dicom_study"
+
+    study_id: Mapped[uuid.UUID] = _uuid_pk()
+    patient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("patient.patient_id", ondelete="CASCADE"), index=True
+    )
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("healthcare_professional.professional_id", ondelete="RESTRICT")
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    modality: Mapped[str | None] = mapped_column(String(20))        # XR, CT, MRI, US
+    body_part: Mapped[str | None] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(String(500))
+    study_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    file_path: Mapped[str | None] = mapped_column(String(500))
+    thumbnail_path: Mapped[str | None] = mapped_column(String(500))
+    pixel_shape: Mapped[str | None] = mapped_column(String(50))
+    study_uid: Mapped[str | None] = mapped_column(String(200))
+
+    # Imaging-queue workflow fields
+    status: Mapped[str] = mapped_column(String(20), default="COMPLETED")
+    appointment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("appointment.appointment_id", ondelete="SET NULL"), nullable=True
+    )
+    ordered_by_doctor: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("healthcare_professional.professional_id", ondelete="SET NULL"), nullable=True
+    )
+    clinical_indication: Mapped[str | None] = mapped_column(Text)

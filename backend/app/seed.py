@@ -5,6 +5,8 @@ Creates departments, doctors/nurses/lab-techs/admin/receptionist, patients,
 ICD-10 codes, medicines and appointments.
 Default login:  admin@meditrack.dev / Admin@123
 """
+import io
+import os
 import random
 from datetime import datetime, timedelta, timezone
 
@@ -303,5 +305,156 @@ def seed():
     print("✅ Seed complete. Login: admin@meditrack.dev / Admin@123")
 
 
+# ---------------------------------------------------------------------------
+# Term-2 seed: vitals + DICOM studies
+# ---------------------------------------------------------------------------
+
+def seed_term2() -> None:
+    """Idempotent: seeds vitals and DICOM studies if tables are empty."""
+    import uuid as _uuid
+    from sqlalchemy import select as _select, func as _func
+    from app.models import VitalSign, DicomStudy, Patient, HealthcareProfessional
+
+    UPLOAD_DIR = "/code/uploads/dicom"
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+    db = SessionLocal()
+    try:
+        # ---- Vitals ----
+        if db.scalar(_select(_func.count()).select_from(VitalSign)) == 0:
+            patients = db.scalars(_select(Patient)).all()
+            professionals = db.scalars(_select(HealthcareProfessional)).all()
+            if patients and professionals:
+                for pat in patients:
+                    base_hr = random.uniform(60, 90)
+                    base_sys = random.uniform(110, 148)
+                    base_dia = random.uniform(70, 92)
+                    base_temp = random.uniform(36.2, 37.3)
+                    base_spo2 = random.uniform(95.0, 99.0)
+                    base_rr = random.uniform(14, 20)
+                    base_wt = random.uniform(55, 100)
+                    base_ht = random.uniform(155, 185)
+                    for days_ago in [30, 20, 14, 7, 3, 0]:
+                        at = datetime.now(timezone.utc) - timedelta(
+                            days=days_ago, hours=random.randint(0, 8)
+                        )
+                        db.add(VitalSign(
+                            vital_id=_uuid.uuid4(),
+                            patient_id=pat.patient_id,
+                            recorded_by=random.choice(professionals).professional_id,
+                            recorded_at=at,
+                            heart_rate=round(base_hr + random.uniform(-8, 8), 1),
+                            systolic_bp=round(base_sys + random.uniform(-10, 10), 1),
+                            diastolic_bp=round(base_dia + random.uniform(-5, 5), 1),
+                            temperature=round(base_temp + random.uniform(-0.3, 0.5), 1),
+                            spo2=round(min(100, base_spo2 + random.uniform(-1, 1)), 1),
+                            respiratory_rate=round(base_rr + random.uniform(-2, 2), 1),
+                            weight_kg=round(base_wt + random.uniform(-0.5, 0.5), 1),
+                            height_cm=round(base_ht, 1),
+                        ))
+                db.commit()
+                print("✓ Vitals seeded.")
+
+        # ---- DICOM studies ----
+        if db.scalar(_select(_func.count()).select_from(DicomStudy)) == 0:
+            patients = db.scalars(_select(Patient)).all()
+            professionals = db.scalars(_select(HealthcareProfessional)).all()
+            if patients and professionals:
+                studies_cfg = [
+                    ("XR", "chest",  "PA Chest X-Ray — Routine screening"),
+                    ("XR", "knee",   "AP/Lateral Knee X-Ray — Joint assessment"),
+                    ("XR", "hand",   "Hand X-Ray — Bone density evaluation"),
+                ]
+                for pat in random.sample(patients, min(10, len(patients))):
+                    for modality, body_part, desc in random.sample(studies_cfg, random.randint(1, 2)):
+                        sid = _uuid.uuid4()
+                        sdir = os.path.join(UPLOAD_DIR, str(sid))
+                        os.makedirs(sdir, exist_ok=True)
+                        png = _gen_xray(body_part)
+                        img_path = os.path.join(sdir, "image.png")
+                        thumb_path = os.path.join(sdir, "thumb.png")
+                        if png:
+                            with open(img_path, "wb") as f:
+                                f.write(png)
+                            with open(thumb_path, "wb") as f:
+                                f.write(_make_thumb(png))
+                        else:
+                            img_path = thumb_path = ""
+                        db.add(DicomStudy(
+                            study_id=sid,
+                            patient_id=pat.patient_id,
+                            uploaded_by=random.choice(professionals).professional_id,
+                            modality=modality,
+                            body_part=body_part,
+                            description=desc,
+                            study_date=datetime.now(timezone.utc) - timedelta(days=random.randint(1, 90)),
+                            file_path=img_path,
+                            thumbnail_path=thumb_path,
+                            pixel_shape="512x512",
+                            study_uid=str(_uuid.uuid4()),
+                        ))
+                db.commit()
+                print("✓ DICOM studies seeded.")
+    except Exception as e:
+        db.rollback()
+        print(f"Term-2 seed error: {e}")
+        raise
+    finally:
+        db.close()
+
+
+def _gen_xray(body_part: str, size: int = 512) -> bytes:
+    """Generate a grayscale X-ray-like placeholder image."""
+    try:
+        import numpy as np
+        from PIL import Image, ImageFilter
+
+        arr = np.zeros((size, size), dtype=np.uint8)
+        for i in range(size):
+            arr[i, :] = int(15 + 20 * i / size)
+        noise = np.random.randint(0, 20, (size, size), dtype=np.uint8)
+        arr = np.clip(arr.astype(int) + noise, 0, 255).astype(np.uint8)
+        cx, cy = size // 2, size // 2
+        Y, X = np.ogrid[:size, :size]
+
+        if body_part == "chest":
+            for lx, lr in [(cx - 100, 90), (cx + 100, 90)]:
+                mask = np.sqrt((X - lx) ** 2 + (Y - cy) ** 2) < lr
+                arr[mask] = np.clip(arr[mask].astype(int) + 60, 0, 180)
+            arr[cy - 150:cy + 150, cx - 18:cx + 18] = np.clip(
+                arr[cy - 150:cy + 150, cx - 18:cx + 18].astype(int) + 100, 0, 220
+            )
+        elif body_part == "knee":
+            arr[cy - 180:cy - 20, cx - 35:cx + 35] = np.clip(
+                arr[cy - 180:cy - 20, cx - 35:cx + 35].astype(int) + 130, 0, 230
+            )
+            arr[cy + 20:cy + 200, cx - 30:cx + 30] = np.clip(
+                arr[cy + 20:cy + 200, cx - 30:cx + 30].astype(int) + 120, 0, 220
+            )
+        else:
+            dist = np.sqrt(((X - cx) / 1.5) ** 2 + (Y - cy) ** 2)
+            arr[dist < 160] = np.clip(arr[dist < 160].astype(int) + 80, 0, 200)
+
+        img = Image.fromarray(arr, mode="L").filter(ImageFilter.GaussianBlur(1))
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return buf.getvalue()
+    except Exception:
+        return b""
+
+
+def _make_thumb(png: bytes, size: int = 128) -> bytes:
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png))
+        img.thumbnail((size, size))
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return buf.getvalue()
+    except Exception:
+        return png
+
+
 if __name__ == "__main__":
     seed()
+    seed_term2()

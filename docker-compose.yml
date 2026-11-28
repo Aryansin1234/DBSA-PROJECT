@@ -5,8 +5,6 @@ services:
       POSTGRES_USER: meditrack
       POSTGRES_PASSWORD: meditrack
       POSTGRES_DB: meditrack
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,11 +15,10 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
 
   backend:
     build: ./backend
+    restart: on-failure
     depends_on:
       db:
         condition: service_healthy

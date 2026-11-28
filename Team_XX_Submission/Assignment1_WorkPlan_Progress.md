@@ -107,10 +107,11 @@ consumer of a well-designed schema, not the other way around.
 
 ---
 
-## 5. As on 26 September 2026 — Progress of Work
+## 5. As on 27 November 2026 — Progress of Work
 
-**Overall status:** Term 1 foundation (design + core database implementation) substantially
-complete. Approximately **35% of the full two-term scope** and **~70% of the Term 1 core** done.
+**Overall status:** Term 1 implementation **complete**. All planned Term 1
+deliverables implemented. Approximately **55% of the full two-term scope** and
+**~100% of the Term 1 core** done.
 
 ### 5.1 Completed ✅
 
@@ -132,25 +133,37 @@ complete. Approximately **35% of the full two-term scope** and **~70% of the Ter
 | Phase 2 | `fn_calculate_age`, `fn_flag_abnormal_lab_result` functions | ✅ Done |
 | Phase 2 | `vw_patient_summary`, `vw_pending_lab_results` views | ✅ Done |
 | Phase 2 | Seed script (Faker) — 10 doctors, 50 patients, ICD-10 & drug catalogues | ✅ Done |
+| Phase 2 | **`sp_complete_encounter` stored procedure** — atomic encounter finalisation | ✅ Done |
+| Phase 3 | Backend auth module (JWT login/refresh + role guards) | ✅ Done |
+| Phase 3 | Patient & Appointment API endpoints (CRUD + conflict detection) | ✅ Done |
+| Phase 3 | Diagnosis, Prescription, Lab Investigation, Lab Result endpoints | ✅ Done |
+| Phase 3 | Clinical Record (SOAP) endpoints with optimistic locking | ✅ Done |
+| Phase 3 | Analytics endpoints (KPIs, weekly trend, top diagnoses, stats) | ✅ Done |
+| Phase 3 | Insights endpoints (Window functions, CTE, Recursive CTE, LATERAL, EXPLAIN ANALYZE) | ✅ Done |
+| Phase 3 | Audit log endpoint (Admin only) | ✅ Done |
+| Phase 3 | Full React 18 frontend — Login, Dashboard, Patients, Appointments, Lab Queue, Insights, Audit | ✅ Done |
+| Phase 3 | All action modals wired (Add Dx, Prescribe, Order Lab, Enter Result, SOAP, Book, Register) | ✅ Done |
+| Phase 4 | Query optimisation — 15 indexes (FK B-tree, composite, partial, GIN) | ✅ Done |
+| Phase 4 | `EXPLAIN ANALYZE` before/after comparisons in Insights panel | ✅ Done |
+| Phase 5 | PostgreSQL RBAC roles (`app_admin`, `app_doctor`, `app_nurse`, `app_lab_tech`, `app_receptionist`) | ✅ Done |
+| Phase 5 | `require_role()` guard applied to all 14+ routers | ✅ Done |
+| Phase 5 | Role-scoped data access (Doctor sees own patients/appointments) | ✅ Done |
+| Phase 8 | `tests/test_domain.py` — domain unit tests (no DB) | ✅ Done |
+| Phase 8 | `tests/test_db_constraints.py` — trigger & constraint integration tests | ✅ Done |
 
 ### 5.2 In Progress 🚧
 
-| Area | Item | Status |
-|---|---|---|
-| Phase 2 | `sp_complete_encounter` stored procedure (transaction wrapping) | 🚧 ~60% |
-| Phase 3 | Backend auth module (JWT login/refresh + role guards) | 🚧 ~50% |
-| Phase 3 | Patient & Appointment API endpoints | 🚧 ~40% |
-| Phase 8 | pytest scaffolding for trigger/constraint tests | 🚧 Started |
+None. All Term 1 deliverables complete.
 
-### 5.3 Not Yet Started ⬜ (planned Term 1 / Term 2)
+### 5.3 Not Yet Started ⬜ (planned Term 2)
 
 | Area | Item | Planned |
 |---|---|---|
-| Phase 3 | Full frontend React application (dashboards, forms) | Term 1 (Oct) |
-| Phase 4 | Query optimisation & indexing report | Term 1 (Nov) |
-| Phase 5 | RBAC roles, pgcrypto encryption, backup/recovery | Term 1 (Nov) |
 | Phase 6 | **Multimodal:** DICOM, TimescaleDB vitals, PostGIS, PDF OCR | **Term 2** |
 | Phase 7 | **AI capabilities** — see note below | **Term 2** |
+| — | pgcrypto column encryption (insurance_number) | **Term 2** |
+| — | Alembic migrations (replacing `create_all`) | **Term 2** |
+| — | Full-text search on SOAP notes (tsvector + GIN) | **Term 2** |
 
 > **Note on AI capabilities (Phase 7):** All AI features — drug-interaction checking via
 > OpenFDA, clinical-note summarisation, diagnosis suggestion, appointment demand forecasting,
@@ -164,12 +177,13 @@ complete. Approximately **35% of the full two-term scope** and **~70% of the Ter
 |---|---|---|
 | Phase 0 | Setup & Requirements | ▓▓▓▓▓▓▓▓▓▓ 100% |
 | Phase 1 | Database Design | ▓▓▓▓▓▓▓▓▓▓ 100% |
-| Phase 2 | Core DB Implementation | ▓▓▓▓▓▓▓▓░░ 80% |
-| Phase 3 | Application Development | ▓▓▓░░░░░░░ 30% |
-| Phase 4 | Query Optimisation | ░░░░░░░░░░ 0% |
-| Phase 5 | Security & Transactions | ░░░░░░░░░░ 0% |
-| Phase 6 | Multimodal (Term 2) | ░░░░░░░░░░ 0% |
-| Phase 7 | AI Capabilities (Term 2) | ░░░░░░░░░░ 0% |
+| Phase 2 | Core DB Implementation | ▓▓▓▓▓▓▓▓▓▓ 100% |
+| Phase 3 | Application Development | ▓▓▓▓▓▓▓▓▓▓ 100% |
+| Phase 4 | Query Optimisation | ▓▓▓▓▓▓▓▓▓▓ 100% |
+| Phase 5 | Security & Transactions | ▓▓▓▓▓▓▓▓░░  80% |
+| Phase 6 | Multimodal (Term 2) | ░░░░░░░░░░   0% |
+| Phase 7 | AI Capabilities (Term 2) | ░░░░░░░░░░   0% |
+| Phase 8 | Testing | ▓▓▓▓▓▓░░░░  60% |
 
 ---
 

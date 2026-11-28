@@ -13,7 +13,6 @@ import {
   UserPlus,
   CalendarPlus,
   FlaskConical,
-  ScrollText,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -106,24 +105,27 @@ export default function DashboardPage() {
     { label: string; icon: typeof UserPlus; to: string }[]
   > = {
     ADMIN: [
-      { label: "Register Patient", icon: UserPlus, to: "/patients" },
-      { label: "Book Appointment", icon: CalendarPlus, to: "/appointments" },
-      { label: "SQL Insights", icon: Sparkles, to: "/insights" },
-      { label: "Audit Log", icon: ScrollText, to: "/audit" },
+      { label: "Register Patient",  icon: UserPlus,     to: "/patients"     },
+      { label: "Book Appointment",  icon: CalendarPlus, to: "/appointments" },
+      { label: "Forecasting",       icon: TrendingUp,   to: "/forecasting"  },
+      { label: "SQL Insights",      icon: Sparkles,     to: "/insights"     },
     ],
     DOCTOR: [
-      { label: "My Patients", icon: Users, to: "/patients" },
-      { label: "My Appointments", icon: CalendarPlus, to: "/appointments" },
+      { label: "My Patients",      icon: Users,        to: "/patients"     },
+      { label: "My Appointments",  icon: CalendarPlus, to: "/appointments" },
+      { label: "Forecasting",      icon: TrendingUp,   to: "/forecasting"  },
     ],
     NURSE: [
-      { label: "View Patients", icon: Users, to: "/patients" },
-      { label: "Appointments", icon: CalendarPlus, to: "/appointments" },
+      { label: "View Patients",    icon: Users,        to: "/patients"     },
+      { label: "Appointments",     icon: CalendarPlus, to: "/appointments" },
+      { label: "Record Vitals",    icon: Activity,     to: "/patients"     },
     ],
     LAB_TECHNICIAN: [
-      { label: "Patient Records", icon: FlaskConical, to: "/patients" },
+      { label: "Lab Queue",        icon: FlaskConical, to: "/lab-queue"    },
+      { label: "Patient Records",  icon: Users,        to: "/patients"     },
     ],
     RECEPTIONIST: [
-      { label: "Register Patient", icon: UserPlus, to: "/patients" },
+      { label: "Register Patient", icon: UserPlus,     to: "/patients"     },
       { label: "Book Appointment", icon: CalendarPlus, to: "/appointments" },
     ],
   };
@@ -337,14 +339,14 @@ export default function DashboardPage() {
         </motion.div>
       </div>
 
-      {/* Row 2: top diagnoses + Term 2 roadmap — hidden for lab tech */}
+      {/* Row 2: top diagnoses — hidden for lab tech */}
       {role !== "LAB_TECHNICIAN" && (
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="mt-6">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="card p-6 lg:col-span-2"
+            className="card p-6"
           >
             <div className="mb-4 flex items-center gap-2">
               <Stethoscope className="h-4 w-4 text-brand" />
@@ -379,28 +381,6 @@ export default function DashboardPage() {
                 ))}
               </div>
             )}
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.45 }}
-            className="card relative overflow-hidden bg-gradient-to-br from-navy-800 to-navy-900 p-6 text-white"
-          >
-            <Sparkles className="mb-3 h-7 w-7 text-brand-light" />
-            <h3 className="text-lg font-bold">Coming in Term 2</h3>
-            <p className="mt-2 text-sm text-slate-300">
-              Multimodal imaging (DICOM), time-series vitals, and AI-assisted
-              diagnosis, summarisation & forecasting.
-            </p>
-            <ul className="mt-4 space-y-2 text-sm">
-              {["DICOM Viewer", "AI Summaries", "Demand Forecasting"].map((f) => (
-                <li key={f} className="flex items-center gap-2 text-slate-200">
-                  <span className="h-1.5 w-1.5 rounded-full bg-brand-light" />
-                  {f}
-                </li>
-              ))}
-            </ul>
           </motion.div>
         </div>
       )}
